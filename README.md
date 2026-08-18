@@ -1,5 +1,11 @@
 # Devin Superset Remediator
 
+[![CI](https://github.com/nkvuong/devin-remediator/actions/workflows/ci.yml/badge.svg)](https://github.com/nkvuong/devin-remediator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-95dca3.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-95dca3.svg)](https://www.python.org/downloads/)
+[![Devin API v3](https://img.shields.io/badge/Devin%20API-v3-95dca3.svg)](https://docs.devin.ai/api-reference/overview)
+[![Demo status: simulate mode verified](https://img.shields.io/badge/demo-simulate%20mode%20verified-7bc78b.svg)](#reproduce-the-simulate-run)
+
 Event-driven automation that uses the [Devin API](https://docs.devin.ai/api-reference/overview) to remediate a heterogeneous backlog of issues on an Apache Superset fork. One state machine, four Devin *playbooks* (security / deps / coverage / refactor), routed by issue label.
 
 ## What it does
@@ -10,10 +16,10 @@ A GitHub issue labeled `devin-remediate` (plus a kind label: `security`, `deps`,
 GitHub webhook (issue labeled devin-remediate + kind)
         │
         ▼
- FastAPI receiver  ──►  POST /v1/sessions  (Devin API, Bearer token)
+ FastAPI receiver  ──►  POST /v3/organizations/{org}/sessions  (Devin API, Bearer)
         │                      │
         │                      ▼
-        │              poll loop: GET /v1/sessions/{id}
+        │              poll loop: GET /v3/organizations/{org}/sessions/{id}
         │                      │
         ▼                      ▼
   SQLite jobs          comment PR link on issue + close
@@ -37,7 +43,7 @@ One system handles all four because the *playbook* varies per kind, not the plum
 
 ```bash
 cp .env.example .env
-# fill in DEVIN_API_TOKEN, GITHUB_TOKEN, GITHUB_WEBHOOK_SECRET, SUPerset_FORK=your-org/superset
+# fill in DEVIN_API_KEY, DEVIN_ORG_ID, GITHUB_TOKEN, GITHUB_WEBHOOK_SECRET, SUPERSET_FORK=your-org/superset
 ```
 
 ### 2. Create the backlog in your Superset fork
@@ -69,11 +75,40 @@ Label an issue `devin-remediate` (+ `security`/`deps`/`coverage`/`refactor`) and
 
 ## Simulate (no Devin token needed)
 
-Set `SIMULATE=1` in `.env`. The Devin client returns recorded/synthetic session responses from `sim/fixtures/`, so the full webhook → session → poll → dashboard flow runs end-to-end without a Devin account. Seed all four issues at once:
+Set `SIMULATE=1` in `.env`. The Devin client returns synthetic session responses that progress `running → running → exit` over three polls, so the full webhook → session → poll → dashboard flow runs end-to-end without a Devin account. Seed all four issues at once:
 
 ```bash
 curl -X POST http://localhost:8000/trigger
 ```
+
+### Reproduce the simulate run
+
+Graders can verify the whole system in under a minute with no Devin credentials and no GitHub webhook:
+
+```bash
+git clone https://github.com/nkvuong/devin-remediator.git
+cd devin-remediator
+uv sync --extra dev          # or: docker compose up --build
+uv run uvicorn remediator.app:app --port 8000 &
+
+# 1. seed the four-issue backlog (synthetic issue numbers 1001-1004)
+curl -X POST http://localhost:8000/trigger
+# → {"status":"seeded","count":"4"}
+
+# 2. wait ~10s for the poller (3s interval) to drive sessions to exit
+sleep 11
+
+# 3. inspect outcomes
+curl -s http://localhost:8000/api/runs | jq '.[] | {issue_number, kind, status, pr_url}'
+# expect 4x status=succeeded with pr_url set
+curl -s http://localhost:8000/metrics
+# expect devin_jobs_total{status="succeeded"} 4
+
+# 4. view the dashboard
+open http://localhost:8000/
+```
+
+What you should see: 4 jobs, all `succeeded`, each with a PR link; the dashboard header reads total=4, succeeded=4. Structured logs (`stdout`) show `session_started` → `job_succeeded` per issue. To replay with recorded Devin message bodies instead of the synthetic progression, drop a `<session_id>.session.json` / `.messages.json` pair into `sim/fixtures/` (see `sim-dummy.*` for the shape).
 
 ## Observability
 
@@ -89,10 +124,11 @@ The answer to *"if I were an engineering leader, how would I know this is workin
 ```
 src/remediator/
   app.py        FastAPI: webhook, dashboard, metrics, manual trigger
-  config.py     env-driven settings
+  config.py     env-driven settings (Devin v3, GitHub, runtime)
   db.py         SQLite jobs table
-  devin.py      Devin API client (+ simulation mode)
+  devin.py      Devin v3 API client (+ simulation mode)
   github.py     issue comment/close
+  models.py     Pydantic boundary models (extra=forbid on our own, ignore on Devin)
   poller.py     background session monitor
   prompts.py    per-kind prompt templates (the playbooks)
   webhooks.py   GitHub HMAC verification

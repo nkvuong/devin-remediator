@@ -152,7 +152,9 @@ async def github_webhook(
     if "devin-remediate" not in labels or payload.action not in {"labeled", "opened", "reopened"}:
         return {"status": "ignored"}
 
-    kind = next((lbl for lbl in labels if lbl in {"security", "deps", "coverage", "refactor"}), None)
+    kind = next(
+        (lbl for lbl in labels if lbl in {"security", "deps", "coverage", "refactor"}), None
+    )
     if kind is None:
         return {"status": "ignored_no_kind"}
 
