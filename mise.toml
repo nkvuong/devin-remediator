@@ -1,0 +1,26 @@
+[env]
+_.python.venv = { path = ".venv", create = true }
+
+[tools]
+uv = "latest"
+ruff = "latest"
+
+[tasks.fmt]
+run = "ruff format && ruff check --fix-only"
+description = "Format and auto-fix with ruff"
+
+[tasks.typecheck]
+run = "ruff check"
+description = "Static checks (ruff lint as the type/style gate)"
+
+[tasks.test]
+run = "uv run pytest -q"
+description = "Run the test suite"
+
+[tasks.test-ci]
+run = "uv run pytest -q"
+description = "CI test run (no coverage artifacts yet)"
+
+[tasks.ci]
+depends = ["typecheck", "test"]
+description = "typecheck + test"

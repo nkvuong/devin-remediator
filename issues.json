@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "security",
+    "title": "[CVE-2025-48912] Parameterize unsafe sqlExpression usages and add regression tests",
+    "labels": ["devin-remediate", "security"],
+    "body": "## Context\nCVE-2025-48912 (fixed in 4.1.2) was a row-level security bypass via SQL injection in `sqlExpression` fields. The patched call sites are fixed, but the same unsafe pattern (string-interpolated user input into SQL/Jinja expressions) likely persists elsewhere in `superset/security/` and `superset/sql_lab/`.\n\n## Task\n1. Grep the repo for `sqlExpression`, `sqlparse.format`, raw f-string SQL, and `.execute(` with interpolated strings.\n2. For each unsafe usage, parameterize or use the existing bound-parameter helpers.\n3. Add a regression test per fixed call site asserting injection payloads are rejected.\n\n## Acceptance\n- `pytest superset/security/ superset/sql_lab/` passes.\n- At least one new regression test per fixed location.\n- No unrelated files touched."
+  },
+  {
+    "kind": "deps",
+    "title": "[Dependabot] Unblock CI by pinning query-string to 6.x and removing encodable",
+    "labels": ["devin-remediate", "deps"],
+    "body": "## Context\nPR #37450 fixed a Dependabot CI break caused by `query-string` resolving to the ESM-only 9.x. The fix pattern: pin `query-string` to 6.x (CommonJS) and remove the unused `encodable` dependency.\n\n## Task\n1. Audit `superset-frontend/package.json` for any remaining ESM-only transitive resolutions.\n2. Pin the affected deps to their last CommonJS major.\n3. Remove unused/phantom deps flagged by the package manager.\n4. Run `npm ci` and the frontend build to confirm resolution.\n\n## Acceptance\n- `npm ci` succeeds.\n- `npm run build` succeeds.\n- PR description lists each pinned/removed dep with the rationale."
+  },
+  {
+    "kind": "coverage",
+    "title": "[Coverage] Raise test coverage for superset/sql_lab/ core functions to 80%",
+    "labels": ["devin-remediate", "coverage"],
+    "body": "## Context\n`superset/sql_lab/` contains core query-execution helpers with uneven test coverage. Gaps in this module are a regression risk for the SQL-injection class of bugs.\n\n## Task\n1. Run coverage over `superset/sql_lab/`.\n2. Identify functions below 80% line coverage.\n3. Write meaningful tests (not tautological ones) exercising the uncovered branches, including error paths.\n\n## Acceptance\n- `pytest --cov=superset.sql_lab superset/sql_lab/` reports >=80% for the module.\n- New tests assert behavior, not just that functions run."
+  },
+  {
+    "kind": "refactor",
+    "title": "[Tech debt] Enforce a single currently-violated ruff rule across the codebase",
+    "labels": ["devin-remediate", "refactor"],
+    "body": "## Context\nThe repo has ruff-configured rules that are currently violated in N files (tech-debt metrics infra from PR #26442 surfaces these). Pick the highest-violation-count fixable rule (e.g. `B`/`UP`/`SIM` family) and fix all violations.\n\n## Task\n1. Run `ruff check . --statistics` and pick the fixable rule with the most violations.\n2. Apply `ruff check --fix` selectively, then hand-verify each changed file.\n3. Ensure tests still pass for touched modules.\n\n## Acceptance\n- `ruff check .` is clean for the chosen rule.\n- `pytest` for touched packages passes.\n- PR description names the rule and the violation count before/after."
+  }
+]
