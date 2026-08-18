@@ -12,6 +12,23 @@ from pydantic import BaseModel, ConfigDict, Field
 IssueKind = Literal["security", "deps", "coverage", "refactor"]
 
 
+class PullRequestRef(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    pr_url: str
+    number: int | None = None
+    title: str | None = None
+    pr_state: str | None = None
+
+    @property
+    def pr_number(self) -> int | None:
+        """Extract the PR number from the URL (v3 doesn't return it directly)."""
+        if self.number is not None:
+            return self.number
+        # https://github.com/{owner}/{repo}/pull/{number}
+        return int(self.pr_url.rstrip("/").split("/pull/")[-1]) if "/pull/" in self.pr_url else None
+
+
 class CreateSessionResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -25,16 +42,18 @@ class SessionStatus(BaseModel):
 
     status: str
     url: str | None = None
+    status_detail: str | None = None
+    pull_requests: list[PullRequestRef] = Field(default_factory=list)
 
 
 class SessionMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    type: str | None = None
+    # v3 message envelope fields.
+    event_id: str | None = None
+    source: str | None = None
     message: str | None = None
-    timestamp: str | None = None
-    # Devin attaches PR links as structured messages; carry the raw payload through.
-    data: dict[str, object] | None = None
+    created_at: int | str | None = None  # v3 may emit epoch int or ISO-8601 string
 
 
 class GitHubLabel(BaseModel):
@@ -53,12 +72,13 @@ class GitHubIssue(BaseModel):
 
 
 class GitHubWebhookPayload(BaseModel):
-    """Inbound webhook from GitHub. Strict — we own this boundary."""
+    """Inbound webhook from GitHub. Third-party boundary — ignore unknown fields."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     action: str
     issue: GitHubIssue
+    label: GitHubLabel | None = None  # present on `labeled`/`unlabeled` actions
 
 
 class ManualTriggerPayload(BaseModel):
@@ -68,6 +88,13 @@ class ManualTriggerPayload(BaseModel):
     kind: IssueKind
     title: str = ""
     body: str = ""
+
+
+class ResumePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    issue_number: int
+    message: str
 
 
 class IssueFixture(BaseModel):

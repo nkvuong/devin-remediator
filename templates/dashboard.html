@@ -12,7 +12,7 @@
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system,system-ui,sans-serif; padding:24px; }
   h1 { color:var(--mint); font-weight:600; letter-spacing:.5px; }
   .sub { color:var(--dim); margin-top:-8px; margin-bottom:24px; }
-  .stats { display:flex; gap:16px; margin-bottom:24px; }
+  .stats { display:flex; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
   .stats div { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 22px; text-align:center; min-width:110px; }
   .stats b { display:block; font-size:28px; color:var(--mint); }
   .stats span { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:1px; }
@@ -28,18 +28,47 @@
   .status.running { color:#ffd479; background:rgba(255,212,121,0.08); }
   .status.succeeded { color:var(--ok); background:rgba(123,199,139,0.1); }
   .status.failed { color:var(--bad); background:rgba(229,115,115,0.1); }
+  .status.suspended { color:#79c9ff; background:rgba(121,201,255,0.1); }
   .kind { color:var(--dim); font-size:12px; }
   code { color:var(--mint); }
+  .empty { color:var(--dim); text-align:center; padding:24px; }
 </style>
 </head>
 <body>
   <h1>Devin Superset Remediator</h1>
-  <p class="sub">Event-driven remediation of the <code>devin-remediate</code> backlog on Apache Superset.</p>
-  {{STATS}}
+  <p class="sub">Event-driven remediation of the <code>devin-remediate</code> backlog on <code>{{ fork }}</code>.</p>
+
+  <div class="stats">
+    <div><b>{{ stats["total"] }}</b><span>total</span></div>
+    <div><b>{{ stats["pending"] }}</b><span>pending</span></div>
+    <div><b>{{ stats["running"] }}</b><span>running</span></div>
+    <div class="ok"><b>{{ stats["succeeded"] }}</b><span>succeeded</span></div>
+    <div class="bad"><b>{{ stats["failed"] }}</b><span>failed</span></div>
+    <div><b>{{ stats["suspended"] }}</b><span>suspended</span></div>
+  </div>
+
   <table>
-    <thead><tr><th>Issue</th><th>Kind</th><th>Status</th><th>Session</th><th>PR</th><th>Files</th><th>Started</th><th>Finished</th></tr></thead>
+    <thead>
+      <tr>
+        <th>Issue</th><th>Kind</th><th>Status</th><th>Session</th>
+        <th>PR</th><th>Files</th><th>Started</th><th>Finished</th>
+      </tr>
+    </thead>
     <tbody>
-      {{ROWS}}
+      {% for j in rows %}
+      <tr>
+        <td><a href="https://github.com/{{ fork }}/issues/{{ j.issue_number }}">#{{ j.issue_number }}</a></td>
+        <td><span class="kind">{{ j.kind }}</span></td>
+        <td><span class="status {{ j.status }}">{{ j.status }}</span></td>
+        <td>{{ j.session_id or '-' }}</td>
+        <td>{% if j.pr_url %}<a href="{{ j.pr_url }}">PR</a>{% else %}-{% endif %}</td>
+        <td>{{ j.files_changed if j.files_changed is not none else '-' }}</td>
+        <td>{{ j.started_at or '-' }}</td>
+        <td>{{ j.finished_at or '-' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty">No jobs yet. POST to /trigger (sim) or label an issue with <code>devin-remediate</code> + a kind.</td></tr>
+      {% endfor %}
     </tbody>
   </table>
 </body>

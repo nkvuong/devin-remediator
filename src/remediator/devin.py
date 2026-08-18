@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 import httpx2
 from pydantic import TypeAdapter
 
+from remediator.clients import PooledClient
 from remediator.config import Settings
-from remediator.models import CreateSessionResponse, SessionMessage, SessionStatus
+from remediator.models import CreateSessionResponse, PullRequestRef, SessionMessage, SessionStatus
 
 # In simulate mode, fixture files map `<session_id>.session.json` / `.messages.json`.
+# See sim/fixtures/README.md — these are shape references, not wired into the live sim flow.
 SIM_DIR = Path(__file__).resolve().parent.parent.parent / "sim" / "fixtures"
 
 _messages_adapter: TypeAdapter[list[SessionMessage]] = TypeAdapter(list[SessionMessage])
@@ -19,11 +22,17 @@ class DevinError(RuntimeError):
     pass
 
 
-class DevinClient:
+class DevinClient(PooledClient):
+    """Devin v3 API client with a long-lived connection pool."""
+
     def __init__(self, settings: Settings) -> None:
         self.s = settings
         self.simulate = settings.simulate
         self._sim_cursor: dict[str, int] = {}
+        self._client: httpx2.AsyncClient | None = None
+
+    async def start(self) -> None:
+        await super().start(timeout=60)
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -33,46 +42,54 @@ class DevinClient:
 
     async def create_session(self, prompt: str) -> CreateSessionResponse:
         if self.simulate:
-            sid = f"devin-sim-{abs(hash(prompt)) % 10**10}"
+            sid = f"devin-sim-{hashlib.sha1(prompt.encode()).hexdigest()[:10]}"  # noqa: S324
             return CreateSessionResponse(
                 session_id=sid,
                 url=f"https://app.devin.ai/sessions/{sid}",
                 status="running",
             )
 
-        async with httpx2.AsyncClient(timeout=60) as client:
-            resp = await client.post(
-                self.s.sessions_url,
-                headers=self._headers(),
-                json={"prompt": prompt},
-            )
-            if resp.status_code >= 300:
-                raise DevinError(f"create session failed: {resp.status_code} {resp.text}")
-            return CreateSessionResponse.model_validate(resp.json())
+        resp = await self._client_or_raise().post(self.s.sessions_url, json={"prompt": prompt})
+        if resp.status_code >= 300:
+            raise DevinError(f"create session failed: {resp.status_code} {resp.text}")
+        return CreateSessionResponse.model_validate(resp.json())
 
     async def get_session(self, session_id: str) -> SessionStatus:
         if self.simulate:
             return self._sim_session(session_id)
 
-        async with httpx2.AsyncClient(timeout=30) as client:
-            resp = await client.get(self.s.session_url(session_id), headers=self._headers())
-            if resp.status_code >= 300:
-                raise DevinError(f"get session failed: {resp.status_code} {resp.text}")
-            return SessionStatus.model_validate(resp.json())
+        resp = await self._client_or_raise().get(self.s.session_url(session_id))
+        if resp.status_code >= 300:
+            raise DevinError(f"get session failed: {resp.status_code} {resp.text}")
+        return SessionStatus.model_validate(resp.json())
 
     async def get_messages(self, session_id: str) -> list[SessionMessage]:
         if self.simulate:
             return self._sim_messages(session_id)
 
-        async with httpx2.AsyncClient(timeout=30) as client:
-            resp = await client.get(
-                self.s.session_messages_url(session_id), headers=self._headers()
-            )
-            if resp.status_code >= 300:
-                raise DevinError(f"get messages failed: {resp.status_code} {resp.text}")
-            data = resp.json()
-            messages = data.get("messages", data) if isinstance(data, dict) else data
-            return _messages_adapter.validate_python(messages)
+        resp = await self._client_or_raise().get(self.s.session_messages_url(session_id))
+        if resp.status_code >= 300:
+            raise DevinError(f"get messages failed: {resp.status_code} {resp.text}")
+        data = resp.json()
+        # v3 wraps messages in {"items": [...], "end_cursor", "has_next_page", ...}.
+        items = data.get("items", data) if isinstance(data, dict) else data
+        return _messages_adapter.validate_python(items)
+
+    async def send_message(self, session_id: str, message: str) -> SessionStatus:
+        """Send a user message into a running/suspended session (unblock Devin)."""
+        if self.simulate:
+            self._sim_cursor[session_id] = 0  # reset progression so it runs again
+            return SessionStatus(status="running")
+
+        resp = await self._client_or_raise().post(
+            self.s.session_messages_url(session_id), json={"message": message}
+        )
+        if resp.status_code >= 300:
+            raise DevinError(f"send message failed: {resp.status_code} {resp.text}")
+        # Tolerate 204/empty bodies — Devin may acknowledge without a session envelope.
+        if not resp.content:
+            return SessionStatus(status="running")
+        return SessionStatus.model_validate(resp.json())
 
     def _sim_session(self, session_id: str) -> SessionStatus:
         fixture = SIM_DIR / f"{session_id}.session.json"
@@ -81,9 +98,17 @@ class DevinClient:
         # Deterministic synthetic progression: running -> running -> exit.
         self._sim_cursor[session_id] = self._sim_cursor.get(session_id, 0) + 1
         if self._sim_cursor[session_id] >= 3:
+            pr_url = f"https://github.com/{self.s.superset_fork}/pull/sim-{session_id}"
             return SessionStatus(
                 status="exit",
-                url=f"https://github.com/{self.s.superset_fork}/pull/sim-{session_id}",
+                url=pr_url,
+                pull_requests=[
+                    PullRequestRef(
+                        pr_url=pr_url,
+                        number=int(abs(hash(session_id)) % 9000) + 1000,
+                        pr_state="open",
+                    )
+                ],
             )
         return SessionStatus(status="running")
 
@@ -92,10 +117,10 @@ class DevinClient:
         if fixture.exists():
             return _messages_adapter.validate_python(json.loads(fixture.read_text()))
         return [
-            SessionMessage(type="message", message="Analyzed the issue and searched the codebase."),
-            SessionMessage(type="command", message="rg 'sqlExpression' superset/security/"),
+            SessionMessage(source="user", message="Remediate the security finding."),
+            SessionMessage(source="devin", message="Analyzed the issue and searched the codebase."),
             SessionMessage(
-                type="message", message="Fixed unsafe call sites and added regression tests."
+                source="devin", message="Fixed unsafe call sites and added regression tests."
             ),
-            SessionMessage(type="pr", message="Opened PR"),
+            SessionMessage(source="devin", message="Opened PR."),
         ]

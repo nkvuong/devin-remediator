@@ -44,7 +44,7 @@ def main() -> int:
         if args.dry_run:
             print("[dry-run]", " ".join(cmd))
             continue
-        url = subprocess.check_output(cmd, text=True).strip()
+        url = subprocess.check_output(cmd, text=True).strip()  # noqa: S603
         print(f"created {url}  ({item['kind']})")
     return 0
 

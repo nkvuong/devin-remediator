@@ -17,10 +17,10 @@ description = "Static checks (ruff lint as the type/style gate)"
 run = "uv run pytest -q"
 description = "Run the test suite"
 
-[tasks.test-ci]
-run = "uv run pytest -q"
-description = "CI test run (no coverage artifacts yet)"
-
 [tasks.ci]
 depends = ["typecheck", "test"]
 description = "typecheck + test"
+
+[tasks.tunnel]
+run = "./scripts/tunnel-and-webhook.sh"
+description = "Restart cloudflared tunnel, extract URL, patch the GitHub webhook to match"

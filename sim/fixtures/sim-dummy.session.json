@@ -1,5 +1,7 @@
 {
-  "status": "succeeded",
-  "pr_url": "https://github.com/your-org/superset/pull/1001",
-  "files_changed": 5
+  "status": "exit",
+  "url": "https://github.com/your-org/superset/pull/1001",
+  "pull_requests": [
+    {"pr_url": "https://github.com/your-org/superset/pull/1001", "number": 1001, "title": "fix(security): parameterize sqlExpression", "pr_state": "open"}
+  ]
 }

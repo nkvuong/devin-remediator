@@ -1,6 +1,6 @@
 [
-  {"role": "devin", "type": "message", "content": "Analyzed the issue and searched the codebase."},
-  {"role": "devin", "type": "command", "content": "rg 'sqlExpression' superset/security/"},
-  {"role": "devin", "type": "message", "content": "Fixed 3 unsafe call sites and added regression tests."},
-  {"role": "devin", "type": "pr", "content": "Opened PR #1001"}
+  {"event_id": "e1", "source": "user", "message": "Remediate the security finding.", "created_at": 1787031967},
+  {"event_id": "e2", "source": "devin", "message": "Analyzed the issue and searched the codebase.", "created_at": 1787031970},
+  {"event_id": "e3", "source": "devin", "message": "Fixed unsafe call sites and added regression tests.", "created_at": 1787031985},
+  {"event_id": "e4", "source": "devin", "message": "Opened PR.", "created_at": 1787031999}
 ]

@@ -1,24 +1,23 @@
-FROM python:3.12-slim
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_NO_CACHE_DIR=1
+    PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Install deps first (cached layer).
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
 
-COPY pyproject.toml ./
-RUN pip install --upgrade pip && pip install .
-
+# Copy source and run from the venv (uv installs the package as editable via the workspace).
 COPY src ./src
 COPY templates ./templates
 COPY scripts ./scripts
 COPY sim ./sim
+COPY issues.json ./
 
-ENV PYTHONPATH=/app/src
+ENV WEB_PORT=8000
 
-EXPOSE 8000
+EXPOSE ${WEB_PORT}
 
-CMD ["uvicorn", "remediator.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uv run uvicorn remediator.app:app --host 0.0.0.0 --port ${WEB_PORT}"]

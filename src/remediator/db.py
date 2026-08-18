@@ -10,7 +10,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     status          TEXT NOT NULL DEFAULT 'pending',
     pr_url          TEXT,
     files_changed   INTEGER,
-    tests_pass      INTEGER,
     error           TEXT,
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     started_at      TEXT,
@@ -49,8 +48,40 @@ async def set_session(db: aiosqlite.Connection, *, issue_number: int, session_id
     await db.commit()
 
 
-async def set_status(db: aiosqlite.Connection, *, issue_number: int, status: str) -> None:
-    await db.execute("UPDATE jobs SET status=? WHERE issue_number=?", (status, issue_number))
+async def get_job(db: aiosqlite.Connection, *, issue_number: int) -> aiosqlite.Row | None:
+    async with db.execute("SELECT * FROM jobs WHERE issue_number=?", (issue_number,)) as cur:
+        return await cur.fetchone()
+
+
+async def reset_to_running(db: aiosqlite.Connection, *, issue_number: int) -> None:
+    """Resume a suspended job: clear all outcome fields and restart the clock."""
+    await db.execute(
+        """UPDATE jobs
+           SET status='running', started_at=datetime('now'),
+               finished_at=NULL, error=NULL, pr_url=NULL, files_changed=NULL
+           WHERE issue_number=?""",
+        (issue_number,),
+    )
+    await db.commit()
+
+
+async def mark_failed(db: aiosqlite.Connection, *, issue_number: int, error: str) -> None:
+    """Transition a pending/running job to failed without a Devin terminal event."""
+    await db.execute(
+        """UPDATE jobs
+           SET status='failed', error=?, finished_at=datetime('now')
+           WHERE issue_number=?""",
+        (error, issue_number),
+    )
+    await db.commit()
+
+
+async def mark_suspended(db: aiosqlite.Connection, *, issue_number: int) -> None:
+    """Transition a running job to suspended (non-terminal — no finished_at)."""
+    await db.execute(
+        "UPDATE jobs SET status='suspended', error=NULL WHERE issue_number=?",
+        (issue_number,),
+    )
     await db.commit()
 
 
@@ -61,19 +92,17 @@ async def finish_job(
     status: str,
     pr_url: str | None = None,
     files_changed: int | None = None,
-    tests_pass: bool | None = None,
     error: str | None = None,
 ) -> None:
     await db.execute(
         """UPDATE jobs
-           SET status=?, pr_url=?, files_changed=?, tests_pass=?, error=?,
+           SET status=?, pr_url=?, files_changed=?, error=?,
                finished_at=datetime('now')
            WHERE issue_number=?""",
         (
             status,
             pr_url,
             files_changed,
-            1 if tests_pass else (0 if tests_pass is False else None),
             error,
             issue_number,
         ),

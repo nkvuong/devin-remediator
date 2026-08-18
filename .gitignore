@@ -2,9 +2,12 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.env.*
+!.env.example
 *.db
 /data/
 .sim/
 .pytest_cache/
 .coverage
 htmlcov/
+/tmp_cloudflared.log
