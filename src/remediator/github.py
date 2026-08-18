@@ -31,12 +31,6 @@ class GitHubClient(PooledClient):
         url = f"https://api.github.com/repos/{self.s.superset_fork}/issues/{issue_number}/comments"
         await self._client_or_raise().post(url, json={"body": body})
 
-    async def close_issue(self, issue_number: int) -> None:
-        if not self.s.github_token:
-            return
-        url = f"https://api.github.com/repos/{self.s.superset_fork}/issues/{issue_number}"
-        await self._client_or_raise().patch(url, json={"state": "closed"})
-
     async def get_pr_changed_files(self, pr_number: int) -> int | None:
         """Return the changed_files count for a PR, or None if unavailable."""
         if not self.s.github_token:

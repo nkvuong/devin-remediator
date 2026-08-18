@@ -91,9 +91,8 @@ async def _finalize(
         files_changed=files_changed,
     )
     if outcome == "succeeded":
-        body = f"Devin finished remediation.\n\nPR: {pr_url or '(see session)'}"
+        body = f"Devin finished remediation.\n\nPR: {pr_url or '(see session)'}\n\nReview and merge to close this issue."
         await gh.comment_on_issue(issue_number, body)
-        await gh.close_issue(issue_number)
         log.info(
             "job_succeeded", issue_number=issue_number, pr_url=pr_url, files_changed=files_changed
         )

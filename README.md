@@ -9,7 +9,7 @@ Event-driven automation that uses the [Devin API](https://docs.devin.ai/api-refe
 
 ## What it does
 
-A GitHub issue labeled `devin-remediate` (plus a kind label: `security`, `deps`, `coverage`, or `refactor`) triggers a Devin session with a kind-specific prompt. A background poller watches each session to completion, then comments the resulting PR back on the issue, closes it, and records the outcome in a dashboard.
+A GitHub issue labeled `devin-remediate` (plus a kind label: `deps`, `coverage`, `refactor`, or `bug`) triggers a Devin session with a kind-specific prompt. A background poller watches each session to completion, then comments the resulting PR back on the issue and records the outcome in a dashboard. The issue stays open until a human reviews and merges the PR.
 
 ```mermaid
 flowchart TD
@@ -18,7 +18,7 @@ flowchart TD
     C --> D[Devin session running<br/>in Devin's cloud VM]
     D -->|GET /v3/sessions/id| E[Background poller<br/>every 15s]
     E -->|status=exit| F[Fetch PR from GitHub API<br/>changed_files count]
-    F --> G[Comment PR link on issue<br/>Close issue]
+    F --> G[Comment PR link on issue<br/>Issue stays open for review]
     E -->|status=suspended| H[Mark suspended<br/>POST /resume to unblock]
     E -->|status=error| I[Mark failed<br/>Comment error]
     G --> J[SQLite jobs table]
@@ -91,7 +91,7 @@ mise run tunnel
 
 ### 5. Trigger a remediation
 
-Label an issue `devin-remediate` (the script does this for you) → GitHub fires the webhook → Devin session starts → poller watches → PR lands → issue closed.
+Label an issue `devin-remediate` (the script does this for you) → GitHub fires the webhook → Devin session starts → poller watches → PR lands → issue commented with PR link (human merges to close).
 
 ## Simulate (no Devin token needed)
 
@@ -161,7 +161,7 @@ src/remediator/
   config.py     env-driven settings (Devin v3, GitHub, runtime)
   db.py         SQLite jobs table
   devin.py      Devin v3 API client (+ simulation mode)
-  github.py     issue comment/close + PR changed-files fetch
+  github.py     issue comment + PR changed-files fetch
   models.py     Pydantic boundary models (extra=forbid on our own, ignore on Devin)
   poller.py     background session monitor (timeout + suspended handling)
   prompts.py    per-kind prompt templates (the playbooks) via str.Template
