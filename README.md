@@ -95,7 +95,9 @@ Label an issue `devin-remediate` (the script does this for you) → GitHub fires
 
 ## Simulate (no Devin token needed)
 
-Set `SIMULATE=1` in `.env` (then restart the service: `docker compose up --build` again, or `export SIMULATE=1` before `uv run uvicorn`). The Devin client returns synthetic session responses that progress `running → running → exit` over three polls, so the full webhook → session → poll → dashboard flow runs end-to-end without a Devin account.
+Set `SIMULATE=1` (and optionally `POLL_INTERVAL_SECONDS=3`) in `.env`, then restart the service: `docker compose up --build` again, or `export SIMULATE=1` before `uv run uvicorn`. The Devin client returns synthetic session responses that progress `running → running → exit` over three polls, so the full webhook → session → poll → dashboard flow runs end-to-end without a Devin account.
+
+> **Docker `DB_PATH` must be absolute** (`/data/remediator.db`, the `.env.example` default) so it lands inside the `./data:/data` bind mount. A relative `./data/...` value resolves to `/app/data/...` inside the container (WORKDIR `/app`), bypassing the mount and losing state on restart. The `uv run` path is unaffected because cwd is the repo root.
 
 ### Reproduce the simulate run
 
