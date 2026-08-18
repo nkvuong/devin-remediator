@@ -1,26 +1,26 @@
 [
   {
-    "kind": "security",
-    "title": "[CVE-2025-48912] Parameterize unsafe sqlExpression usages and add regression tests",
-    "labels": ["devin-remediate", "security"],
-    "body": "## Context\nCVE-2025-48912 (fixed in 4.1.2) was a row-level security bypass via SQL injection in `sqlExpression` fields. The patched call sites are fixed, but the same unsafe pattern (string-interpolated user input into SQL/Jinja expressions) likely persists elsewhere in `superset/security/` and `superset/sql_lab/`.\n\n## Task\n1. Grep the repo for `sqlExpression`, `sqlparse.format`, raw f-string SQL, and `.execute(` with interpolated strings.\n2. For each unsafe usage, parameterize or use the existing bound-parameter helpers.\n3. Add a regression test per fixed call site asserting injection payloads are rejected.\n\n## Acceptance\n- `pytest superset/security/ superset/sql_lab/` passes.\n- At least one new regression test per fixed location.\n- No unrelated files touched."
-  },
-  {
     "kind": "deps",
-    "title": "[Dependabot] Unblock CI by pinning query-string to 6.x and removing encodable",
+    "title": "[deps] docker-frontend.sh uses bare npm install, bypassing the lockfile (upstream #42979)",
     "labels": ["devin-remediate", "deps"],
-    "body": "## Context\nPR #37450 fixed a Dependabot CI break caused by `query-string` resolving to the ESM-only 9.x. The fix pattern: pin `query-string` to 6.x (CommonJS) and remove the unused `encodable` dependency.\n\n## Task\n1. Audit `superset-frontend/package.json` for any remaining ESM-only transitive resolutions.\n2. Pin the affected deps to their last CommonJS major.\n3. Remove unused/phantom deps flagged by the package manager.\n4. Run `npm ci` and the frontend build to confirm resolution.\n\n## Acceptance\n- `npm ci` succeeds.\n- `npm run build` succeeds.\n- PR description lists each pinned/removed dep with the rationale."
+    "body": "## Context\n`docker/docker-frontend.sh` line 36 runs a bare `npm install`, which ignores `package-lock.json` and resolves fresh versions at build time. A dev-image build can therefore pull a package version published moments earlier, including one published after the lockfile was last reviewed. The lockfile is the repository's main protection against a compromised npm release.\n\nSource: apache/superset#42979\n\n## Task\n1. In `docker/docker-frontend.sh`, replace `npm install` with `npm ci`.\n2. Remove the `echo \"Running \\\"npm install\\\"\"` line or update it to match.\n3. Verify the script still runs without error (syntax check with `bash -n`).\n\n## Acceptance\n- `docker/docker-frontend.sh` uses `npm ci`.\n- `bash -n docker/docker-frontend.sh` passes.\n- No unrelated files touched."
   },
   {
     "kind": "coverage",
-    "title": "[Coverage] Raise test coverage for superset/sql_lab/ core functions to 80%",
+    "title": "[coverage] Add missing metadata to 12 db_engine_specs (upstream #42980)",
     "labels": ["devin-remediate", "coverage"],
-    "body": "## Context\n`superset/sql_lab/` contains core query-execution helpers with uneven test coverage. Gaps in this module are a regression risk for the SQL-injection class of bugs.\n\n## Task\n1. Run coverage over `superset/sql_lab/`.\n2. Identify functions below 80% line coverage.\n3. Write meaningful tests (not tautological ones) exercising the uncovered branches, including error paths.\n\n## Acceptance\n- `pytest --cov=superset.sql_lab superset/sql_lab/` reports >=80% for the module.\n- New tests assert behavior, not just that functions run."
+    "body": "## Context\n`superset/db_engine_specs/lint_metadata.py` verifies per-spec metadata completeness. Running it against `master` reports 12 specs with `has_metadata: false`:\n\n- Aurora MySQL, Aurora MySQL (Data API), Aurora PostgreSQL, Aurora PostgreSQL (Data API)\n- Azure Data Explorer (KQL)\n- ClickHouse\n- and 6 more (run `python superset/db_engine_specs/lint_metadata.py --json` to see the full list)\n\nSource: apache/superset#42980\n\n## Task\n1. Run `python superset/db_engine_specs/lint_metadata.py --json` to identify the 12 specs missing metadata.\n2. For each, add the required metadata fields (engine name, support level, etc.) following the pattern of specs that already have complete metadata.\n3. Re-run `lint_metadata.py` to confirm all 80 specs report `has_metadata: true`.\n4. Add or update unit tests asserting the metadata is present.\n\n## Acceptance\n- `python superset/db_engine_specs/lint_metadata.py --json` reports `with_metadata: 80`.\n- Tests pass for the touched spec modules.\n- PR body lists each spec that was fixed."
   },
   {
     "kind": "refactor",
-    "title": "[Tech debt] Enforce a single currently-violated ruff rule across the codebase",
+    "title": "[refactor] Scope in-repo eslint plugins so they cannot be shadowed by public names (upstream #42982)",
     "labels": ["devin-remediate", "refactor"],
-    "body": "## Context\nThe repo has ruff-configured rules that are currently violated in N files (tech-debt metrics infra from PR #26442 surfaces these). Pick the highest-violation-count fixable rule (e.g. `B`/`UP`/`SIM` family) and fix all violations.\n\n## Task\n1. Run `ruff check . --statistics` and pick the fixable rule with the most violations.\n2. Apply `ruff check --fix` selectively, then hand-verify each changed file.\n3. Ensure tests still pass for touched modules.\n\n## Acceptance\n- `ruff check .` is clean for the chosen rule.\n- `pytest` for touched packages passes.\n- PR description names the rule and the violation count before/after."
+    "body": "## Context\n`superset-frontend/package.json` declares local ESLint plugins by bare name via `file:` dependencies:\n\n```json\n\"eslint-plugin-i18n-strings\": \"file:eslint-rules/eslint-plugin-i18n-strings\"\n```\n\nA package of the same name exists on the public npm registry. The `file:` specifier resolves to the in-repo directory, so the registry package is never fetched — but the bare name creates a collision risk if the `file:` resolution ever fails or is bypassed.\n\nSource: apache/superset#42982\n\n## Task\n1. Rename the three in-repo plugins to use a scoped prefix (e.g. `@superset/eslint-plugin-i18n-strings`) in `package.json`, their `package.json` files, and all import/reference sites.\n2. The three plugins are: `eslint-plugin-i18n-strings`, `eslint-plugin-icons`, `eslint-plugin-theme-colors`.\n3. Update `eslint.config.js` (or `.eslintrc`) references to match.\n4. Run `npm ci` and `npm run lint` to verify everything resolves.\n\n## Acceptance\n- No bare-name `eslint-plugin-*` `file:` deps remain in `superset-frontend/package.json`.\n- `npm ci` succeeds.\n- `npm run lint` succeeds.\n- PR body lists each renamed plugin with old → new name."
+  },
+  {
+    "kind": "bug",
+    "title": "[bug] Regression: columns and metrics do not show up in explore view since react-window bump (upstream #43008)",
+    "labels": ["devin-remediate", "bug"],
+    "body": "## Context\nAfter the `react-window` bump from v1 to v2, columns and metrics no longer appear in the Explore view. The `react-window` v2 API changed significantly — the `FixedSizeList` and `FixedSizeGrid` exports moved, and some prop names changed.\n\nSource: apache/superset#43008\n\n## Task\n1. Search the codebase for `react-window` usage (likely in `superset-frontend/src/explore/` and `superset-frontend/packages/superset-ui-core/`).\n2. Identify all components using `FixedSizeList` or `FixedSizeGrid` from `react-window`.\n3. Update imports and props to match the v2 API.\n4. Verify the Explore view renders columns and metrics correctly.\n\n## Acceptance\n- All `react-window` imports use the v2 API.\n- `npm run build` succeeds.\n- PR body lists each component that was updated."
   }
 ]

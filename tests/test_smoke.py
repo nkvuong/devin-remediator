@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_prompt_templates_render_for_each_kind():
     fixture = json.loads((ROOT / "issues.json").read_text())
     kinds = {item["kind"] for item in fixture}
-    assert kinds == {"security", "deps", "coverage", "refactor"}
+    assert kinds == {"deps", "coverage", "refactor", "bug"}
     for kind in kinds:
         # Issue bodies with braces (code blocks, JSON, Jinja) must not break rendering.
         body = 'See `{"code": true}` and {{ jinja }} examples.'

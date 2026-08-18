@@ -170,7 +170,7 @@ async def github_webhook(
         return {"status": "ignored"}
 
     kind = next(
-        (lbl for lbl in labels if lbl in {"security", "deps", "coverage", "refactor"}), None
+        (lbl for lbl in labels if lbl in {"security", "deps", "coverage", "refactor", "bug"}), None
     )
     if kind is None:
         return {"status": "ignored_no_kind"}

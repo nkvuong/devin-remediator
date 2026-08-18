@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-IssueKind = Literal["security", "deps", "coverage", "refactor"]
+IssueKind = Literal["security", "deps", "coverage", "refactor", "bug"]
 
 
 class PullRequestRef(BaseModel):

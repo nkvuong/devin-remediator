@@ -87,6 +87,30 @@ Constraints:
 """
         + _NO_CI_CONSTRAINT
     ),
+    "bug": string.Template(
+        """\
+You are fixing a bug in Apache Superset (fork: $fork).
+
+ISSUE #$issue_number: $title
+$body
+
+Repo: https://github.com/$fork (branch off `$branch`).
+Create branch `devin/issue-$issue_number-bug`.
+
+Do:
+- Reproduce the bug locally.
+- Trace the root cause through the codebase.
+- Fix the minimal change needed to resolve the bug.
+- Add or update a regression test that would have caught this bug.
+- Run the affected test suite locally and ensure it passes.
+
+Constraints:
+- Touch ONLY files relevant to the fix and its tests.
+- Open a PR titled `fix: $title` against `$branch`.
+- PR body must explain the root cause and the fix.
+"""
+        + _NO_CI_CONSTRAINT
+    ),
     "refactor": string.Template(
         """\
 You are clearing a tech-debt lint violation across Apache Superset (fork: $fork).
